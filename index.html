@@ -1,0 +1,1529 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Local LangGraph Assistant</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
+        rel="stylesheet" />
+    <style>
+        /* =====================================================================
+       1. Design Tokens (Light & Dark Themes)
+       ===================================================================== */
+        :root {
+            --bg: #f6f7f9;
+            --surface: #ffffff;
+            --surface-alt: #f0f2f5;
+            --border: #e2e6ec;
+            --text: #181c23;
+            --text-muted: #5d6675;
+            --accent: #2563eb;
+            --accent-hover: #1d4ed8;
+            --accent-soft: #eff6ff;
+            --user-bubble: #2563eb;
+            --user-text: #ffffff;
+            --ai-bubble: #ffffff;
+            --tool-bg: #f8fafc;
+            --tool-border: #cbd5e1;
+            --tool-text: #334155;
+            --warn-bg: #fffbeb;
+            --warn-border: #f59e0b;
+            --warn-text: #92400e;
+            --danger: #dc2626;
+            --danger-hover: #b91c1c;
+            --success: #16a34a;
+            --radius-sm: 8px;
+            --radius-md: 12px;
+            --radius-lg: 16px;
+            --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+            --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.08);
+            --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+            --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+        }
+
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --bg: #0f1115;
+                --surface: #171a21;
+                --surface-alt: #1f242e;
+                --border: #2a303c;
+                --text: #eef1f5;
+                --text-muted: #98a2b3;
+                --accent: #3b82f6;
+                --accent-hover: #60a5fa;
+                --accent-soft: rgba(59, 130, 246, 0.14);
+                --user-bubble: #2563eb;
+                --user-text: #ffffff;
+                --ai-bubble: #171a21;
+                --tool-bg: #1e232d;
+                --tool-border: #333c4d;
+                --tool-text: #cbd5e1;
+                --warn-bg: rgba(245, 158, 11, 0.12);
+                --warn-border: #d97706;
+                --warn-text: #fcd34d;
+                --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+                --shadow-md: 0 6px 18px rgba(0, 0, 0, 0.4);
+            }
+        }
+
+        /* Manual theme override via data-theme attribute */
+        [data-theme="light"] {
+            --bg: #f6f7f9;
+            --surface: #ffffff;
+            --surface-alt: #f0f2f5;
+            --border: #e2e6ec;
+            --text: #181c23;
+            --text-muted: #5d6675;
+            --accent: #2563eb;
+            --accent-hover: #1d4ed8;
+            --accent-soft: #eff6ff;
+            --ai-bubble: #ffffff;
+            --tool-bg: #f8fafc;
+            --tool-border: #cbd5e1;
+            --tool-text: #334155;
+            --warn-bg: #fffbeb;
+            --warn-border: #f59e0b;
+            --warn-text: #92400e;
+        }
+
+        [data-theme="dark"] {
+            --bg: #0f1115;
+            --surface: #171a21;
+            --surface-alt: #1f242e;
+            --border: #2a303c;
+            --text: #eef1f5;
+            --text-muted: #98a2b3;
+            --accent: #3b82f6;
+            --accent-hover: #60a5fa;
+            --accent-soft: rgba(59, 130, 246, 0.14);
+            --ai-bubble: #171a21;
+            --tool-bg: #1e232d;
+            --tool-border: #333c4d;
+            --tool-text: #cbd5e1;
+            --warn-bg: rgba(245, 158, 11, 0.12);
+            --warn-border: #d97706;
+            --warn-text: #fcd34d;
+        }
+
+        /* =====================================================================
+       2. Reset & App Shell Layout
+       ===================================================================== */
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        html,
+        body {
+            height: 100%;
+            font-family: var(--font-sans);
+            background: var(--bg);
+            color: var(--text);
+            line-height: 1.5;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        .app-shell {
+            display: flex;
+            height: 100vh;
+            width: 100%;
+            overflow: hidden;
+        }
+
+        /* =====================================================================
+       3. Sidebar (Threads, SqliteStore Memories, Tools/Skills)
+       ===================================================================== */
+        .sidebar {
+            width: 290px;
+            min-width: 290px;
+            background: var(--surface);
+            border-right: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+            transition: transform 0.25s ease;
+            z-index: 30;
+        }
+
+        .sidebar-header {
+            padding: 16px;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-weight: 700;
+            font-size: 0.95rem;
+        }
+
+        .brand-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: var(--accent);
+        }
+
+        .sidebar-scroll {
+            flex: 1;
+            overflow-y: auto;
+            padding: 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .section-title {
+            font-size: 0.72rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            color: var(--text-muted);
+            margin-bottom: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .btn {
+            font-family: var(--font-sans);
+            font-size: 0.85rem;
+            font-weight: 500;
+            padding: 8px 12px;
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--border);
+            background: var(--surface);
+            color: var(--text);
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+        }
+
+        .btn:hover {
+            background: var(--surface-alt);
+        }
+
+        .btn:active {
+            transform: scale(0.98);
+        }
+
+        .btn-primary {
+            background: var(--accent);
+            color: #fff;
+            border-color: var(--accent);
+        }
+
+        .btn-primary:hover {
+            background: var(--accent-hover);
+            border-color: var(--accent-hover);
+        }
+
+        .btn-danger {
+            background: var(--danger);
+            color: #fff;
+            border-color: var(--danger);
+        }
+
+        .btn-danger:hover {
+            background: var(--danger-hover);
+        }
+
+        .btn-sm {
+            padding: 5px 9px;
+            font-size: 0.78rem;
+        }
+
+        .btn-block {
+            width: 100%;
+        }
+
+        /* Thread list */
+        .thread-list {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            margin-top: 8px;
+        }
+
+        .thread-item {
+            width: 100%;
+            text-align: left;
+            padding: 8px 10px;
+            border-radius: var(--radius-sm);
+            border: 1px solid transparent;
+            background: transparent;
+            color: var(--text);
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+            font-family: var(--font-sans);
+        }
+
+        .thread-item:hover {
+            background: var(--surface-alt);
+        }
+
+        .thread-item.active {
+            background: var(--accent-soft);
+            border-color: rgba(37, 99, 235, 0.25);
+        }
+
+        .thread-item-title {
+            font-size: 0.85rem;
+            font-weight: 500;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .thread-item-meta {
+            font-size: 0.72rem;
+            color: var(--text-muted);
+            font-family: var(--font-mono);
+        }
+
+        /* Long-term memories */
+        .memory-form {
+            display: flex;
+            gap: 6px;
+            margin-bottom: 8px;
+        }
+
+        .memory-input {
+            flex: 1;
+            min-width: 0;
+            padding: 7px 10px;
+            font-size: 0.8rem;
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--border);
+            background: var(--bg);
+            color: var(--text);
+            font-family: var(--font-sans);
+        }
+
+        .memory-list {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .memory-item {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 7px 9px;
+            border-radius: var(--radius-sm);
+            background: var(--surface-alt);
+            font-size: 0.79rem;
+        }
+
+        .memory-delete {
+            background: none;
+            border: none;
+            color: var(--text-muted);
+            cursor: pointer;
+            font-size: 0.9rem;
+            line-height: 1;
+            padding: 2px 4px;
+            border-radius: 4px;
+        }
+
+        .memory-delete:hover {
+            color: var(--danger);
+            background: rgba(220, 38, 38, 0.1);
+        }
+
+        /* Tools & Skills pills */
+        .tool-grid {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+
+        .tool-pill {
+            font-family: var(--font-mono);
+            font-size: 0.72rem;
+            padding: 4px 8px;
+            border-radius: 999px;
+            background: var(--tool-bg);
+            border: 1px solid var(--tool-border);
+            color: var(--tool-text);
+            cursor: pointer;
+        }
+
+        .tool-pill:hover {
+            border-color: var(--accent);
+            color: var(--accent);
+        }
+
+        /* =====================================================================
+       4. Main Chat Area & Header
+       ===================================================================== */
+        .main {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            min-width: 0;
+            height: 100%;
+        }
+
+        .topbar {
+            padding: 12px 18px;
+            background: var(--surface);
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+
+        .topbar-left {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .menu-toggle {
+            display: none;
+        }
+
+        .topbar-title {
+            font-size: 0.95rem;
+            font-weight: 600;
+        }
+
+        .topbar-sub {
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            font-family: var(--font-mono);
+        }
+
+        .topbar-right {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        /* Backend mode segmented toggle */
+        .mode-switch {
+            display: inline-flex;
+            background: var(--surface-alt);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            padding: 2px;
+        }
+
+        .mode-btn {
+            font-family: var(--font-sans);
+            font-size: 0.76rem;
+            font-weight: 500;
+            padding: 5px 10px;
+            border-radius: 6px;
+            border: none;
+            background: transparent;
+            color: var(--text-muted);
+            cursor: pointer;
+        }
+
+        .mode-btn.active {
+            background: var(--surface);
+            color: var(--text);
+            box-shadow: var(--shadow-sm);
+        }
+
+        /* Optional Live FastAPI URL bar */
+        .api-bar {
+            display: none;
+            padding: 8px 18px;
+            background: var(--accent-soft);
+            border-bottom: 1px solid var(--border);
+            align-items: center;
+            gap: 10px;
+            font-size: 0.78rem;
+            flex-wrap: wrap;
+        }
+
+        .api-bar.visible {
+            display: flex;
+        }
+
+        .api-url-input {
+            font-family: var(--font-mono);
+            font-size: 0.78rem;
+            padding: 5px 9px;
+            border-radius: 6px;
+            border: 1px solid var(--border);
+            background: var(--surface);
+            color: var(--text);
+            width: 240px;
+            max-width: 100%;
+        }
+
+        /* Messages Container */
+        .chat-scroll {
+            flex: 1;
+            overflow-y: auto;
+            padding: 22px 18px;
+        }
+
+        .chat-container {
+            max-width: 820px;
+            margin: 0 auto;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+
+        .msg-row {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .msg-row.user {
+            align-items: flex-end;
+        }
+
+        .msg-row.ai {
+            align-items: flex-start;
+        }
+
+        .msg-label {
+            font-size: 0.72rem;
+            color: var(--text-muted);
+            padding: 0 4px;
+        }
+
+        .bubble {
+            max-width: 85%;
+            padding: 12px 15px;
+            border-radius: var(--radius-lg);
+            font-size: 0.92rem;
+            white-space: pre-wrap;
+            word-break: break-word;
+            box-shadow: var(--shadow-sm);
+        }
+
+        .msg-row.user .bubble {
+            background: var(--user-bubble);
+            color: var(--user-text);
+            border-bottom-right-radius: 4px;
+        }
+
+        .msg-row.ai .bubble {
+            background: var(--ai-bubble);
+            color: var(--text);
+            border: 1px solid var(--border);
+            border-bottom-left-radius: 4px;
+        }
+
+        /* Tool call execution badge */
+        .tool-trace {
+            max-width: 85%;
+            background: var(--tool-bg);
+            border: 1px solid var(--tool-border);
+            border-radius: var(--radius-md);
+            padding: 8px 12px;
+            font-family: var(--font-mono);
+            font-size: 0.76rem;
+            color: var(--tool-text);
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .tool-trace-header {
+            font-weight: 600;
+            color: var(--accent);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .tool-trace-result {
+            color: var(--text-muted);
+            border-top: 1px dashed var(--tool-border);
+            padding-top: 4px;
+        }
+
+        /* Human-in-the-Loop (HITL) approval card */
+        .hitl-card {
+            max-width: 85%;
+            background: var(--warn-bg);
+            border: 1px solid var(--warn-border);
+            border-radius: var(--radius-md);
+            padding: 14px;
+            color: var(--warn-text);
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            box-shadow: var(--shadow-md);
+        }
+
+        .hitl-title {
+            font-size: 0.78rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        .hitl-question {
+            font-size: 0.9rem;
+            font-weight: 500;
+            color: var(--text);
+        }
+
+        .hitl-actions {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .hitl-resolved {
+            font-size: 0.8rem;
+            font-weight: 600;
+            color: var(--text-muted);
+        }
+
+        /* Composer (bottom input) */
+        .composer-wrap {
+            padding: 14px 18px 18px;
+            background: var(--bg);
+            border-top: 1px solid var(--border);
+        }
+
+        .composer {
+            max-width: 820px;
+            margin: 0 auto;
+            display: flex;
+            gap: 10px;
+            align-items: flex-end;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-lg);
+            padding: 8px 10px;
+            box-shadow: var(--shadow-sm);
+        }
+
+        .composer:focus-within {
+            border-color: var(--accent);
+        }
+
+        .composer textarea {
+            flex: 1;
+            border: none;
+            background: transparent;
+            color: var(--text);
+            font-family: var(--font-sans);
+            font-size: 0.92rem;
+            resize: none;
+            max-height: 120px;
+            padding: 6px;
+            outline: none;
+            line-height: 1.4;
+        }
+
+        .quick-chips {
+            max-width: 820px;
+            margin: 0 auto 8px;
+            display: flex;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+
+        .chip {
+            font-size: 0.74rem;
+            padding: 4px 10px;
+            border-radius: 999px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            color: var(--text-muted);
+            cursor: pointer;
+        }
+
+        .chip:hover {
+            border-color: var(--accent);
+            color: var(--accent);
+        }
+
+        .cursor {
+            display: inline-block;
+            width: 7px;
+            height: 1em;
+            background: var(--accent);
+            margin-left: 2px;
+            vertical-align: text-bottom;
+            animation: blink 0.9s steps(2, start) infinite;
+        }
+
+        @keyframes blink {
+            to {
+                opacity: 0;
+            }
+        }
+
+        /* Mobile drawer behavior */
+        .sidebar-backdrop {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.45);
+            z-index: 20;
+        }
+
+        @media (max-width: 820px) {
+            .sidebar {
+                position: fixed;
+                top: 0;
+                left: 0;
+                bottom: 0;
+                transform: translateX(-100%);
+            }
+
+            .sidebar.open {
+                transform: translateX(0);
+            }
+
+            .sidebar-backdrop.open {
+                display: block;
+            }
+
+            .menu-toggle {
+                display: inline-flex;
+            }
+
+            .bubble,
+            .tool-trace,
+            .hitl-card {
+                max-width: 95%;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <div class="app-shell">
+        <!-- Mobile backdrop -->
+        <div id="sidebarBackdrop" class="sidebar-backdrop"></div>
+
+        <!-- =================================================================
+         Sidebar: Threads, Long-Term Memories, Tools & Skills
+         ================================================================= -->
+        <aside id="sidebar" class="sidebar">
+            <div class="sidebar-header">
+                <div class="brand">
+                    <span class="brand-dot"></span>
+                    <span>LangGraph Assistant</span>
+                </div>
+                <button id="closeSidebarBtn" class="btn btn-sm menu-toggle" title="Close sidebar">✕</button>
+            </div>
+
+            <div class="sidebar-scroll">
+                <!-- Threads (SqliteSaver) -->
+                <section>
+                    <div class="section-title">
+                        <span>Threads (SqliteSaver)</span>
+                        <span id="threadCount">0</span>
+                    </div>
+                    <button id="newThreadBtn" class="btn btn-primary btn-block btn-sm">+ New Thread (/new)</button>
+                    <div id="threadList" class="thread-list"></div>
+                </section>
+
+                <!-- Long-term Memories (SqliteStore) -->
+                <section>
+                    <div class="section-title">
+                        <span>Memories (SqliteStore)</span>
+                        <span id="memoryCount">0</span>
+                    </div>
+                    <form id="memoryForm" class="memory-form">
+                        <input id="memoryInput" class="memory-input" type="text" placeholder="Add durable fact..."
+                            autocomplete="off" />
+                        <button type="submit" class="btn btn-sm">Add</button>
+                    </form>
+                    <div id="memoryList" class="memory-list"></div>
+                </section>
+
+                <!-- Available Tools / Skills -->
+                <section>
+                    <div class="section-title">
+                        <span>Tools &amp; Skills</span>
+                    </div>
+                    <div class="tool-grid">
+                        <button type="button" class="tool-pill"
+                            data-prompt="What time is it right now?">get_current_time</button>
+                        <button type="button" class="tool-pill"
+                            data-prompt="Save a note called todo.txt saying Finish Step 12 UI today.">save_note</button>
+                        <button type="button" class="tool-pill" data-prompt="Read note todo.txt">read_note</button>
+                        <button type="button" class="tool-pill" data-prompt="Delete note todo.txt">delete_note</button>
+                    </div>
+                </section>
+            </div>
+        </aside>
+
+        <!-- =================================================================
+         Main Chat Area
+         ================================================================= -->
+        <main class="main">
+            <header class="topbar">
+                <div class="topbar-left">
+                    <button id="openSidebarBtn" class="btn btn-sm menu-toggle" title="Open sidebar">☰</button>
+                    <div>
+                        <div class="topbar-title" id="activeThreadTitle">Local Assistant</div>
+                        <div class="topbar-sub" id="activeThreadMeta">thread_id: -------- · qwen3.5:4b</div>
+                    </div>
+                </div>
+
+                <div class="topbar-right">
+                    <div class="mode-switch" role="group" aria-label="Backend mode">
+                        <button id="demoModeBtn" class="mode-btn active" type="button">Demo Mode</button>
+                        <button id="liveModeBtn" class="mode-btn" type="button">Live FastAPI</button>
+                    </div>
+                    <button id="themeToggleBtn" class="btn btn-sm" type="button"
+                        title="Toggle light/dark theme">◐</button>
+                </div>
+            </header>
+
+            <!-- Live FastAPI Configuration Bar -->
+            <div id="apiBar" class="api-bar">
+                <label for="apiUrlInput"><strong>FastAPI Base URL:</strong></label>
+                <input id="apiUrlInput" class="api-url-input" type="url" value="http://127.0.0.1:8000/api" />
+                <span style="color: var(--text-muted);">POST <code>/chat</code> (SSE) · <code>/resume</code></span>
+            </div>
+
+            <!-- Chat Messages -->
+            <div id="chatScroll" class="chat-scroll">
+                <div id="chatContainer" class="chat-container"></div>
+            </div>
+
+            <!-- Bottom Input Composer -->
+            <div class="composer-wrap">
+                <div class="quick-chips">
+                    <button type="button" class="chip" data-prompt="What time is it?">🕒 What time is it?</button>
+                    <button type="button" class="chip" data-prompt="Save a note called temp.txt saying hello world">📝
+                        Save temp.txt</button>
+                    <button type="button" class="chip" data-prompt="Delete temp.txt">🗑️ Delete temp.txt (HITL)</button>
+                    <button type="button" class="chip"
+                        data-prompt="I live in Singapore and prefer Python with FastAPI.">🧠 Teach a memory</button>
+                </div>
+                <form id="composerForm" class="composer">
+                    <textarea id="userInput" rows="1"
+                        placeholder="Message your local LangGraph assistant..."></textarea>
+                    <button id="sendBtn" type="submit" class="btn btn-primary">Send</button>
+                </form>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        /* =====================================================================
+           1. State & Storage Helpers
+           ===================================================================== */
+        const state = {
+            mode: "demo", // "demo" | "live"
+            apiUrl: "http://127.0.0.1:8000/api",
+            userId: "default_user",
+            threads: [],
+            activeThreadId: null,
+            memories: [
+                { key: "mem_01", fact: "Building a local LangGraph assistant on Mac" },
+                { key: "mem_02", fact: "Uses Ollama with qwen3.5:4b (num_ctx=8192)" },
+            ],
+            notes: {
+                "welcome.txt": "Welcome to your sandboxed notes/ folder!",
+            },
+            isStreaming: false,
+            pendingHitl: null, // { id, filename, action }
+        };
+
+        const $ = (id) => document.getElementById(id);
+
+        function shortId() {
+            return Math.random().toString(16).slice(2, 10);
+        }
+
+        function hashKey(text) {
+            let h = 0;
+            const clean = text.trim().toLowerCase();
+            for (let i = 0; i < clean.length; i++) {
+                h = ((h << 5) - h) + clean.charCodeAt(i);
+                h |= 0;
+            }
+            return "m_" + Math.abs(h).toString(16).slice(0, 8);
+        }
+
+        /* =====================================================================
+           2. Thread & Memory Management
+           ===================================================================== */
+        function createThread(title = "New conversation") {
+            const thread = {
+                id: shortId(),
+                title,
+                messages: [
+                    {
+                        role: "ai",
+                        content:
+                            "Ready! I'm your local LangGraph assistant (06_app.py). " +
+                            "Try asking for the current time, saving/reading a note, deleting a note (to test Human-in-the-Loop approval), " +
+                            "or sharing a personal fact to store in SqliteStore.",
+                    },
+                ],
+            };
+            state.threads.unshift(thread);
+            state.activeThreadId = thread.id;
+            renderAll();
+        }
+
+        function getActiveThread() {
+            return state.threads.find((t) => t.id === state.activeThreadId);
+        }
+
+        function addMemory(fact) {
+            const clean = fact.trim();
+            if (!clean) return false;
+            const key = hashKey(clean);
+            if (state.memories.some((m) => m.key === key)) return false;
+            state.memories.push({ key, fact: clean });
+            renderMemories();
+            return true;
+        }
+
+        function deleteMemory(key) {
+            state.memories = state.memories.filter((m) => m.key !== key);
+            renderMemories();
+        }
+
+        /* =====================================================================
+           3. Rendering Functions
+           ===================================================================== */
+        function renderAll() {
+            renderThreads();
+            renderMemories();
+            renderChat();
+        }
+
+        function renderThreads() {
+            const list = $("threadList");
+            $("threadCount").textContent = state.threads.length;
+            list.innerHTML = "";
+
+            for (const thread of state.threads) {
+                const btn = document.createElement("button");
+                btn.type = "button";
+                btn.className = "thread-item" + (thread.id === state.activeThreadId ? " active" : "");
+                btn.innerHTML = `
+          <span class="thread-item-title"></span>
+          <span class="thread-item-meta">${thread.id} · ${thread.messages.length} msgs</span>
+        `;
+                btn.querySelector(".thread-item-title").textContent = thread.title;
+                btn.addEventListener("click", () => {
+                    if (state.isStreaming) return;
+                    state.activeThreadId = thread.id;
+                    closeMobileSidebar();
+                    renderAll();
+                });
+                list.appendChild(btn);
+            }
+
+            const active = getActiveThread();
+            if (active) {
+                $("activeThreadTitle").textContent = active.title;
+                $("activeThreadMeta").textContent = `thread_id: ${active.id} · qwen3.5:4b`;
+            }
+        }
+
+        function renderMemories() {
+            const list = $("memoryList");
+            $("memoryCount").textContent = state.memories.length;
+            list.innerHTML = "";
+
+            if (state.memories.length === 0) {
+                const empty = document.createElement("div");
+                empty.style.cssText = "font-size:0.78rem;color:var(--text-muted);padding:4px 2px;";
+                empty.textContent = "No long-term memories yet.";
+                list.appendChild(empty);
+                return;
+            }
+
+            for (const mem of state.memories) {
+                const row = document.createElement("div");
+                row.className = "memory-item";
+
+                const text = document.createElement("span");
+                text.textContent = mem.fact;
+
+                const del = document.createElement("button");
+                del.type = "button";
+                del.className = "memory-delete";
+                del.title = `Forget [${mem.key}]`;
+                del.textContent = "×";
+                del.addEventListener("click", () => deleteMemory(mem.key));
+
+                row.appendChild(text);
+                row.appendChild(del);
+                list.appendChild(row);
+            }
+        }
+
+        function renderChat() {
+            const container = $("chatContainer");
+            const thread = getActiveThread();
+            container.innerHTML = "";
+            if (!thread) return;
+
+            for (const msg of thread.messages) {
+                appendMessageElement(msg);
+            }
+            scrollToBottom();
+        }
+
+        function appendMessageElement(msg) {
+            const container = $("chatContainer");
+
+            if (msg.role === "tool") {
+                const card = document.createElement("div");
+                card.className = "msg-row ai";
+                card.innerHTML = `
+          <div class="tool-trace">
+            <div class="tool-trace-header">⚙ agent → ${escapeHtml(msg.toolName)}(${escapeHtml(JSON.stringify(msg.args))})</div>
+            <div class="tool-trace-result">result: ${escapeHtml(msg.result)}</div>
+          </div>
+        `;
+                container.appendChild(card);
+                return card;
+            }
+
+            if (msg.role === "hitl") {
+                const row = document.createElement("div");
+                row.className = "msg-row ai";
+                const card = document.createElement("div");
+                card.className = "hitl-card";
+                card.innerHTML = `
+          <div class="hitl-title">⏸ Approval Required (interrupt)</div>
+          <div class="hitl-question">${escapeHtml(msg.question)}</div>
+        `;
+
+                if (msg.resolved) {
+                    const status = document.createElement("div");
+                    status.className = "hitl-resolved";
+                    status.textContent = msg.resolved;
+                    card.appendChild(status);
+                } else {
+                    const actions = document.createElement("div");
+                    actions.className = "hitl-actions";
+
+                    const approveBtn = document.createElement("button");
+                    approveBtn.type = "button";
+                    approveBtn.className = "btn btn-danger btn-sm";
+                    approveBtn.textContent = "Approve (y)";
+                    approveBtn.addEventListener("click", () => handleHitlDecision(msg, "y"));
+
+                    const cancelBtn = document.createElement("button");
+                    cancelBtn.type = "button";
+                    cancelBtn.className = "btn btn-sm";
+                    cancelBtn.textContent = "Cancel (n)";
+                    cancelBtn.addEventListener("click", () => handleHitlDecision(msg, "n"));
+
+                    actions.appendChild(approveBtn);
+                    actions.appendChild(cancelBtn);
+                    card.appendChild(actions);
+                }
+
+                row.appendChild(card);
+                container.appendChild(row);
+                return row;
+            }
+
+            const row = document.createElement("div");
+            row.className = `msg-row ${msg.role}`;
+
+            const label = document.createElement("div");
+            label.className = "msg-label";
+            label.textContent = msg.role === "user" ? "You" : "AI · qwen3.5:4b";
+
+            const bubble = document.createElement("div");
+            bubble.className = "bubble";
+            bubble.textContent = msg.content;
+
+            row.appendChild(label);
+            row.appendChild(bubble);
+            container.appendChild(row);
+            return bubble;
+        }
+
+        function scrollToBottom() {
+            const el = $("chatScroll");
+            el.scrollTop = el.scrollHeight;
+        }
+
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;");
+        }
+
+        function sleep(ms) {
+            return new Promise((r) => setTimeout(r, ms));
+        }
+
+        /* =====================================================================
+           4. Simulated Streaming Helper (Demo Mode)
+           ===================================================================== */
+        async function streamAiText(thread, text) {
+            const msg = { role: "ai", content: "" };
+            thread.messages.push(msg);
+            const bubble = appendMessageElement(msg);
+            const cursor = document.createElement("span");
+            cursor.className = "cursor";
+
+            const tokens = text.match(/\S+\s*|\n/g) || [text];
+            for (const tok of tokens) {
+                msg.content += tok;
+                bubble.textContent = msg.content;
+                bubble.appendChild(cursor);
+                scrollToBottom();
+                await sleep(32);
+            }
+            bubble.textContent = msg.content;
+            renderThreads();
+        }
+
+        /* =====================================================================
+           5. Demo Mode Graph Simulator (matches 06_app.py behavior)
+           ===================================================================== */
+        async function runDemoTurn(thread, userText) {
+            const lower = userText.toLowerCase();
+
+            // Tool 1: get_current_time
+            if (lower.includes("time") || lower.includes("date")) {
+                const now = new Date().toLocaleString();
+                const toolMsg = { role: "tool", toolName: "get_current_time", args: {}, result: now };
+                thread.messages.push(toolMsg);
+                appendMessageElement(toolMsg);
+                scrollToBottom();
+                await sleep(250);
+                await streamAiText(thread, `The current local time is ${now}.`);
+                return;
+            }
+
+            // Tool 2: save_note
+            const saveMatch = userText.match(/save (?:a )?note (?:called )?([^\s]+)(?:\s+saying\s+(.+))?/i);
+            if (saveMatch) {
+                const filename = saveMatch[1].replace(/[.,!?]+$/, "");
+                const content = (saveMatch[2] || "Sample note content").trim();
+                state.notes[filename] = content;
+                const toolMsg = {
+                    role: "tool",
+                    toolName: "save_note",
+                    args: { filename, content },
+                    result: `Saved note to notes/${filename}`,
+                };
+                thread.messages.push(toolMsg);
+                appendMessageElement(toolMsg);
+                scrollToBottom();
+                await sleep(250);
+                await streamAiText(thread, `Done! I saved your note to notes/${filename}.`);
+                return;
+            }
+
+            // Tool 3: read_note
+            const readMatch = userText.match(/read (?:note )?([^\s]+)/i);
+            if (readMatch) {
+                const filename = readMatch[1].replace(/[.,!?]+$/, "");
+                const found = state.notes[filename];
+                const result = found !== undefined ? found : `Note 'notes/${filename}' does not exist.`;
+                const toolMsg = {
+                    role: "tool",
+                    toolName: "read_note",
+                    args: { filename },
+                    result,
+                };
+                thread.messages.push(toolMsg);
+                appendMessageElement(toolMsg);
+                scrollToBottom();
+                await sleep(250);
+                await streamAiText(
+                    thread,
+                    found !== undefined
+                        ? `Here is notes/${filename}:\n"${found}"`
+                        : `I couldn't find notes/${filename}. Try saving it first.`
+                );
+                return;
+            }
+
+            // Tool 4: delete_note (Triggers Human-in-the-Loop interrupt!)
+            const delMatch = userText.match(/delete (?:note )?([^\s]+)/i);
+            if (delMatch) {
+                const filename = delMatch[1].replace(/[.,!?]+$/, "");
+                const hitlMsg = {
+                    role: "hitl",
+                    action: "delete_note",
+                    filename,
+                    question: `Delete notes/${filename}? (y/n)`,
+                    resolved: null,
+                };
+                thread.messages.push(hitlMsg);
+                state.pendingHitl = hitlMsg;
+                renderChat();
+                return;
+            }
+
+            // Memory extraction simulation
+            let memoryNote = "";
+            if (
+                lower.includes("i live in") ||
+                lower.includes("i prefer") ||
+                lower.includes("my name is") ||
+                lower.includes("i use")
+            ) {
+                if (addMemory(userText)) {
+                    memoryNote = "\n\n[store] I saved that fact into your long-term SqliteStore memories.";
+                }
+            }
+
+            // General response referencing SqliteStore memories
+            const known = state.memories.map((m) => `- ${m.fact}`).join("\n");
+            const reply =
+                `Got it! In Demo Mode, I'm simulating the LangGraph flow ` +
+                `(START → agent → extract_memory → END).` +
+                (known ? `\n\nActive SqliteStore memories:\n${known}` : "") +
+                memoryNote;
+
+            await streamAiText(thread, reply);
+        }
+
+        async function handleHitlDecision(hitlMsg, decision) {
+            const thread = getActiveThread();
+            if (!thread || hitlMsg.resolved) return;
+
+            hitlMsg.resolved = decision === "y" ? "Approved (y) — resumed graph" : "Cancelled (n) — resumed graph";
+            state.pendingHitl = null;
+            renderChat();
+
+            if (state.mode === "live") {
+                await runLiveResume(thread, decision);
+                return;
+            }
+
+            state.isStreaming = true;
+            updateComposerState();
+
+            let result;
+            if (decision === "y") {
+                delete state.notes[hitlMsg.filename];
+                result = `Deleted notes/${hitlMsg.filename}`;
+            } else {
+                result = `Cancelled deletion of notes/${hitlMsg.filename}`;
+            }
+
+            const toolMsg = {
+                role: "tool",
+                toolName: "delete_note",
+                args: { filename: hitlMsg.filename },
+                result,
+            };
+            thread.messages.push(toolMsg);
+            appendMessageElement(toolMsg);
+            scrollToBottom();
+            await sleep(250);
+
+            await streamAiText(
+                thread,
+                decision === "y"
+                    ? `Confirmed — notes/${hitlMsg.filename} has been deleted.`
+                    : `No problem! Deletion of notes/${hitlMsg.filename} was cancelled.`
+            );
+
+            state.isStreaming = false;
+            updateComposerState();
+        }
+
+        /* =====================================================================
+           6. Live FastAPI Mode (SSE fetch to local Python backend)
+           ===================================================================== */
+        async function runLiveRequest(thread, endpoint, payload) {
+            const url = `${state.apiUrl.replace(/\/$/, "")}${endpoint}`;
+            try {
+                const res = await fetch(url, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(payload),
+                });
+
+                if (!res.ok) {
+                    throw new Error(`HTTP ${res.status} ${res.statusText}`);
+                }
+
+                let aiMsg = { role: "ai", content: "" };
+                let bubble = null;
+
+                const reader = res.body.getReader();
+                const decoder = new TextDecoder();
+                let buffer = "";
+                let currentEvent = "";
+                let pendingTool = null;
+
+                while (true) {
+                    const { value, done } = await reader.read();
+                    if (done) break;
+                    buffer += decoder.decode(value, { stream: true });
+
+                    const lines = buffer.split("\n");
+                    buffer = lines.pop() || "";
+
+                    for (const line of lines) {
+                        if (line.startsWith("event:")) {
+                            currentEvent = line.slice(6).trim();
+                            continue;
+                        }
+                        if (line.trim() === "") {
+                            currentEvent = "";
+                            continue;
+                        }
+                        if (!line.startsWith("data:")) continue;
+                        const raw = line.slice(5).trim();
+                        if (!raw || raw === "[DONE]") continue;
+
+                        try {
+                            const data = JSON.parse(raw);
+                            const eventType = data.type || currentEvent;
+                            if (eventType === "token" && data.content) {
+                                if (!bubble) {
+                                    aiMsg = { role: "ai", content: "" };
+                                    thread.messages.push(aiMsg);
+                                    bubble = appendMessageElement(aiMsg);
+                                }
+                                aiMsg.content += data.content;
+                                bubble.textContent = aiMsg.content;
+                                scrollToBottom();
+                            } else if (eventType === "tool_call") {
+                                pendingTool = {
+                                    role: "tool",
+                                    toolName: data.name || "tool",
+                                    args: data.args || {},
+                                    result: "",
+                                };
+                                thread.messages.push(pendingTool);
+                                renderChat();
+                                bubble = null;
+                            } else if (eventType === "tool_result") {
+                                if (pendingTool) {
+                                    pendingTool.result = data.content || "";
+                                    pendingTool = null;
+                                    renderChat();
+                                } else {
+                                    const tm = {
+                                        role: "tool",
+                                        toolName: data.name || "tool",
+                                        args: {},
+                                        result: data.content || "",
+                                    };
+                                    thread.messages.push(tm);
+                                    appendMessageElement(tm);
+                                    scrollToBottom();
+                                }
+                                bubble = null;
+                            } else if (eventType === "tool") {
+                                const tm = {
+                                    role: "tool",
+                                    toolName: data.name,
+                                    args: data.args || {},
+                                    result: data.result || "",
+                                };
+                                thread.messages.push(tm);
+                                appendMessageElement(tm);
+                                scrollToBottom();
+                            } else if (eventType === "interrupt") {
+                                const hm = {
+                                    role: "hitl",
+                                    action: data.action || "confirm",
+                                    filename: data.filename || "",
+                                    question: data.question || "Approve action? (y/n)",
+                                    resolved: null,
+                                };
+                                thread.messages.push(hm);
+                                renderChat();
+                            }
+                        } catch {
+                            // Fallback: plain text SSE chunk
+                            if (!bubble) {
+                                aiMsg = { role: "ai", content: "" };
+                                thread.messages.push(aiMsg);
+                                bubble = appendMessageElement(aiMsg);
+                            }
+                            aiMsg.content += raw;
+                            bubble.textContent = aiMsg.content;
+                            scrollToBottom();
+                        }
+                    }
+                }
+            } catch (err) {
+                await streamAiText(
+                    thread,
+                    `[Live FastAPI Error] Could not reach ${url} (${err.message}).\n` +
+                    `Switch back to Demo Mode or start your FastAPI server with CORS enabled.`
+                );
+            }
+        }
+
+        async function runLiveResume(thread, decision) {
+            state.isStreaming = true;
+            updateComposerState();
+            await runLiveRequest(thread, "/resume", {
+                thread_id: thread.id,
+                user_id: state.userId,
+                approved: decision,
+            });
+            state.isStreaming = false;
+            updateComposerState();
+        }
+
+        /* =====================================================================
+           7. Submit Handler & UI Events
+           ===================================================================== */
+        function updateComposerState() {
+            $("sendBtn").disabled = state.isStreaming;
+            $("sendBtn").textContent = state.isStreaming ? "..." : "Send";
+        }
+
+        async function sendMessage(text) {
+            const clean = text.trim();
+            if (!clean || state.isStreaming) return;
+
+            const thread = getActiveThread();
+            if (!thread) return;
+
+            // Update default thread title from first user prompt
+            if (thread.title === "New conversation") {
+                thread.title = clean.length > 34 ? clean.slice(0, 34) + "…" : clean;
+            }
+
+            thread.messages.push({ role: "user", content: clean });
+            appendMessageElement(thread.messages[thread.messages.length - 1]);
+            renderThreads();
+            scrollToBottom();
+
+            $("userInput").value = "";
+            $("userInput").style.height = "auto";
+            state.isStreaming = true;
+            updateComposerState();
+
+            if (state.mode === "demo") {
+                await runDemoTurn(thread, clean);
+            } else {
+                await runLiveRequest(thread, "/chat", {
+                    thread_id: thread.id,
+                    user_id: state.userId,
+                    message: clean,
+                });
+            }
+
+            state.isStreaming = false;
+            updateComposerState();
+        }
+
+        function openMobileSidebar() {
+            $("sidebar").classList.add("open");
+            $("sidebarBackdrop").classList.add("open");
+        }
+
+        function closeMobileSidebar() {
+            $("sidebar").classList.remove("open");
+            $("sidebarBackdrop").classList.remove("open");
+        }
+
+        // Wire events
+        $("composerForm").addEventListener("submit", (e) => {
+            e.preventDefault();
+            sendMessage($("userInput").value);
+        });
+
+        $("userInput").addEventListener("keydown", (e) => {
+            if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                sendMessage($("userInput").value);
+            }
+        });
+
+        $("userInput").addEventListener("input", (e) => {
+            e.target.style.height = "auto";
+            e.target.style.height = Math.min(e.target.scrollHeight, 120) + "px";
+        });
+
+        $("newThreadBtn").addEventListener("click", () => {
+            if (state.isStreaming) return;
+            createThread();
+            closeMobileSidebar();
+        });
+
+        $("memoryForm").addEventListener("submit", (e) => {
+            e.preventDefault();
+            const input = $("memoryInput");
+            if (addMemory(input.value)) {
+                input.value = "";
+            }
+        });
+
+        $("demoModeBtn").addEventListener("click", () => {
+            state.mode = "demo";
+            $("demoModeBtn").classList.add("active");
+            $("liveModeBtn").classList.remove("active");
+            $("apiBar").classList.remove("visible");
+        });
+
+        $("liveModeBtn").addEventListener("click", () => {
+            state.mode = "live";
+            $("liveModeBtn").classList.add("active");
+            $("demoModeBtn").classList.remove("active");
+            $("apiBar").classList.add("visible");
+        });
+
+        $("apiUrlInput").addEventListener("input", (e) => {
+            state.apiUrl = e.target.value.trim() || "http://127.0.0.1:8000/api";
+        });
+
+        $("themeToggleBtn").addEventListener("click", () => {
+            const root = document.documentElement;
+            const current = root.getAttribute("data-theme");
+            if (current === "dark") {
+                root.setAttribute("data-theme", "light");
+            } else {
+                root.setAttribute("data-theme", "dark");
+            }
+        });
+
+        $("openSidebarBtn").addEventListener("click", openMobileSidebar);
+        $("closeSidebarBtn").addEventListener("click", closeMobileSidebar);
+        $("sidebarBackdrop").addEventListener("click", closeMobileSidebar);
+
+        document.querySelectorAll("[data-prompt]").forEach((el) => {
+            el.addEventListener("click", () => {
+                closeMobileSidebar();
+                sendMessage(el.getAttribute("data-prompt"));
+            });
+        });
+
+        // Boot app with one thread
+        createThread("Welcome");
+    </script>
+</body>
+
+</html>
